@@ -1,3 +1,4 @@
+import io
 import logging
 import time
 from collections.abc import Callable
@@ -8,6 +9,7 @@ from threading import Thread
 
 import pytz
 from alitra import Pose
+from PIL import Image, UnidentifiedImageError
 from robot_interface.mission_recording import MissionRecorder
 from robot_interface.models.exceptions.robot_exceptions import (
     RobotAlreadyHomeException,
@@ -33,7 +35,7 @@ from robot_interface.models.mission.task import (
 from robot_interface.models.robots.battery_state import BatteryState
 from robot_interface.models.robots.media import MediaConfig
 from robot_interface.recording_publisher import RecordingPublisher
-from robot_interface.robot_interface import RobotInterface
+from robot_interface.robot_interface import Polygon, RobotInterface
 from robot_interface.telemetry.mqtt_client import TelemetryParameters
 from robot_interface.telemetry.payloads import (
     TelemetryBatteryPayload,
@@ -53,6 +55,7 @@ from isar_taurob.robot.media import create_ome_media_config
 from isar_taurob.robot.recording.mission_recorder import TaurobMissionRecorder
 from isar_taurob.robot.recording.ome_capture import capture_ome
 from isar_taurob.robot.scheduler.scheduler import Scheduler
+from isar_taurob.robot.storage.blob_storage import BlobStorage
 from isar_taurob.robot.storage.storage import Storage
 from isar_taurob.robot.taurob_model.arm import TaurobArm
 from isar_taurob.robot.taurob_model.inspection_tuple import ActionTaskTuple
@@ -99,6 +102,7 @@ class Robot(RobotInterface):
             robot_api=self.robot_api,
             robot_telemetry=self.telemetry,
         )
+        self.blob_storage: BlobStorage = BlobStorage()
 
         self.logger: Logger = logging.getLogger(settings.LOGGER_NAME)
 
@@ -706,3 +710,67 @@ class Robot(RobotInterface):
 
     def get_battery_level(self) -> float:
         return self.telemetry.last_battery_measurement
+
+    def update_exclusion_polygons(self, polygons: list[Polygon]) -> None:
+        polygons_by_map: dict[str, list[Polygon]] = {
+            taurob_map.name: [] for taurob_map in self.map_handler.maps
+        }
+        for polygon in polygons:
+            transformed_polygons = self.map_handler.transform_polygon_to_robot(polygon)
+            for robot_polygon, map_name in transformed_polygons:
+                if map_name not in polygons_by_map:
+                    polygons_by_map[map_name] = []
+                polygons_by_map[map_name].append(robot_polygon)
+
+        updated_maps: dict[str, bytes] = {}
+
+        for map_name, map_polygons in polygons_by_map.items():
+            try:
+                raw_bytes, offset_x, offset_y, resolution = (
+                    self.blob_storage.download_navigation_map(map_name)
+                )
+            except RobotAPIException:
+                raise
+            except Exception as e:
+                raise RobotCommunicationException(
+                    error_description=f"Failed to download cost map for {map_name}: {e}"
+                ) from e
+
+            try:
+                image = Image.open(io.BytesIO(raw_bytes))
+                image.load()
+                if image.mode == "P":
+                    image = image.convert("L")
+            except (UnidentifiedImageError, OSError, ValueError) as e:
+                raise RobotAPIException(
+                    error_description=f"Failed to decode navigation map image for {map_name}: {e}"
+                ) from e
+
+            if map_polygons:
+                for robot_polygon in map_polygons:
+                    MapHandler.draw_polygon_on_map(
+                        image=image,
+                        polygon=robot_polygon,
+                        offset_x=offset_x,
+                        offset_y=offset_y,
+                        resolution=resolution,
+                    )
+
+            try:
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG")
+                updated_maps[map_name] = buffer.getvalue()
+            except (OSError, ValueError) as e:
+                raise RobotAPIException(
+                    error_description=f"Failed to encode navigation map image for {map_name}: {e}"
+                ) from e
+
+        for map_name, map_bytes in updated_maps.items():
+            try:
+                self.robot_api.upload_navigation_map(
+                    settings.ASSET_SHORT_NAME, map_name, map_bytes
+                )
+            except RobotAPIException as e:
+                raise RobotCommunicationException(
+                    error_description=f"Failed to upload updated navigation map for {map_name}: {e}"
+                ) from e

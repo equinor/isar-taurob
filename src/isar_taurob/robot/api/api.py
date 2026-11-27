@@ -42,6 +42,7 @@ class API:
         request_timeout: float = settings.ROBOT_REQUESTS_TIMEOUT,
         robot_endpoint: str = settings.ROBOT_ENDPOINT,
         robot_mission_editor_endpoint: str = settings.ROBOT_MISSION_EDITOR_ENDPOINT,
+        robot_site_endpoint: str = settings.ROBOT_SITE_ENDPOINT,
     ):
         self.request_handler = request_handler
         self.host = host
@@ -55,6 +56,7 @@ class API:
         self.base_url_mission_schedule = self.host + mission_schedule_endpoint
         self.base_url_robot_action = self.host + robot_action_endpoint
         self.base_url_editor = self.host + robot_mission_editor_endpoint
+        self.base_url_site = self.host + robot_site_endpoint
 
     def get_robot_video_streams(self) -> list[dict]:
         """Read camera roles from Fleet without treating its WS URLs as OVT sources."""
@@ -461,3 +463,31 @@ class API:
             )
             self.logger.error(error_description)
             raise RobotAPIException(error_description=error_description)
+
+    def upload_navigation_map(
+        self,
+        site_name: str,
+        floor_name: str,
+        file_data: bytes,
+    ) -> None:
+        url: str = f"{self.base_url_site}/{site_name}"
+        params: dict[str, str] = {"floor_name": floor_name}
+        files = [("filename", ("navigation.png", file_data, "image/png"))]
+
+        try:
+            self.request_handler.post(url, params=params, files=files)
+        except HTTPError as e:
+            error_descr = (
+                f"An HTTP Error occurred while uploading navigation map "
+                f"with status code {e.response.status_code}"
+            )
+            self.logger.error(error_descr)
+            raise RobotAPIException(error_description=error_descr) from e
+        except RequestException as e:
+            error_description: str = (
+                "A request error occurred while uploading navigation map"
+            )
+            self.logger.error(error_description)
+            raise RobotCommunicationException(
+                error_description=error_description
+            ) from e

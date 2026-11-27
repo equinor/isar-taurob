@@ -16,6 +16,7 @@ from isar_taurob.robot.api.request_handler import RequestHandler
 from isar_taurob.robot.api.sensor import SensorValue
 from isar_taurob.robot.map import MapHandler
 from isar_taurob.robot.scheduler.scheduler import Scheduler
+from isar_taurob.robot.storage.blob_storage import BlobStorage
 from isar_taurob.robot.storage.storage import Storage
 from isar_taurob.robot.taurob_model.arm import TaurobArm
 from isar_taurob.robot.telemetry.taurob_telemetry import TaurobTelemetry
@@ -80,7 +81,14 @@ def acoustic_task() -> TakeAcousticMeasurement:
 
 
 @pytest.fixture()
-def robot(map_handler, scheduler) -> Robot:
+def mock_blob_storage(mocker: MockerFixture) -> mock.MagicMock:
+    mock_storage = mock.MagicMock(spec=BlobStorage)
+    mocker.patch("isar_taurob.robotinterface.BlobStorage", return_value=mock_storage)
+    return mock_storage
+
+
+@pytest.fixture()
+def robot(map_handler, scheduler, mock_blob_storage) -> Robot:
     robot: Robot = Robot(
         robot_name="william", isar_id="00000000-0000-0000-0000-000000000000"
     )

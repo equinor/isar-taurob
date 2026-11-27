@@ -26,7 +26,7 @@ mock_old_snapshot = MockTaurobAPI.get_all_sensor_values(
 )
 
 
-def test_interface() -> None:
+def test_interface(mock_blob_storage) -> None:
     interface_test(
         Robot(robot_name="William", isar_id="00000000-0000-0000-0000-000000000000")
     )
@@ -41,7 +41,7 @@ def test_interface() -> None:
 @mock.patch.object(
     TaurobTelemetry, "get_robot_obstacle_status", mock.Mock(return_value=False)
 )
-def test_robot_status_is_available_when_recent_update() -> None:
+def test_robot_status_is_available_when_recent_update(mock_blob_storage) -> None:
     # Check pre-condition
     robot: Robot = Robot(
         robot_name="William", isar_id="00000000-0000-0000-0000-000000000000"
@@ -63,7 +63,7 @@ def test_robot_status_is_available_when_recent_update() -> None:
 @mock.patch.object(
     TaurobTelemetry, "get_robot_obstacle_status", mock.Mock(return_value=False)
 )
-def test_robot_status_is_offline_when_old_update() -> None:
+def test_robot_status_is_offline_when_old_update(mock_blob_storage) -> None:
     # Check pre-condition
     robot: Robot = Robot(
         robot_name="William", isar_id="00000000-0000-0000-0000-000000000000"

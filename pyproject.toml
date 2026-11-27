@@ -30,6 +30,7 @@ dependencies = [
     "pytz",
     "requests[socks]",
     "scipy",
+    "pillow",
 ]
 dynamic = ["version"]
 
