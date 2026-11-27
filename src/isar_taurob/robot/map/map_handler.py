@@ -2,8 +2,10 @@ import logging
 from logging import Logger
 from pathlib import Path
 
-from alitra import Bounds, Pose, Position
+from alitra import Bounds, Frame, Pose, Position
+from PIL import Image, ImageColor, ImageDraw
 from robot_interface.models.exceptions.robot_exceptions import RobotMapException
+from robot_interface.robot_interface import Polygon, Position2D
 
 from isar_taurob.config import settings
 from isar_taurob.robot.map.taurob_map import TaurobMap
@@ -156,3 +158,119 @@ class MapHandler:
         return _map.transform.transform_pose(
             pose=pose.to_pose(), from_=pose.to_pose().frame, to_=_map.map_asset.frame
         )
+
+    def select_maps_by_asset_polygon(self, polygon: Polygon) -> list[TaurobMap]:
+        if not polygon.positions:
+            return []
+
+        asset_frame = Frame("asset")
+        applicable_maps: list[TaurobMap] = []
+        asset_vertices = [
+            Position(p.x, p.y, z, asset_frame)
+            for p in polygon.positions
+            for z in (polygon.zmin, polygon.zmax)
+        ]
+
+        for _map in self.maps:
+            bounds: Bounds | None = (
+                _map.map_robot.bounds
+                if _map.map_robot.bounds
+                else _map.map_asset.bounds
+            )
+            if bounds is None:
+                continue
+
+            transformed_vertices = [
+                _map.transform.transform_position(
+                    positions=v, from_=asset_frame, to_=bounds.frame
+                )
+                for v in asset_vertices
+            ]
+            poly_x_min = min(v.x for v in transformed_vertices)
+            poly_x_max = max(v.x for v in transformed_vertices)
+            poly_y_min = min(v.y for v in transformed_vertices)
+            poly_y_max = max(v.y for v in transformed_vertices)
+            poly_z_min = min(v.z for v in transformed_vertices)
+            poly_z_max = max(v.z for v in transformed_vertices)
+
+            if (
+                poly_x_max >= bounds.x_min
+                and poly_x_min <= bounds.x_max
+                and poly_y_max >= bounds.y_min
+                and poly_y_min <= bounds.y_max
+                and poly_z_max >= bounds.z_min
+                and poly_z_min <= bounds.z_max
+            ):
+                applicable_maps.append(_map)
+
+        if not applicable_maps:
+            self.logger.warning(
+                "Exclusion polygon does not overlap any configured maps"
+            )
+
+        return applicable_maps
+
+    def transform_polygon_to_robot(self, polygon: Polygon) -> list[tuple[Polygon, str]]:
+        applicable_maps = self.select_maps_by_asset_polygon(polygon)
+        transformed_polygons: list[tuple[Polygon, str]] = []
+
+        asset_frame = Frame("asset")
+        for _map in applicable_maps:
+            alitra_positions = [
+                Position(p.x, p.y, polygon.zmin, asset_frame) for p in polygon.positions
+            ]
+            robot_positions = [
+                _map.transform.transform_position(
+                    positions=p, from_=asset_frame, to_=_map.map_robot.frame
+                )
+                for p in alitra_positions
+            ]
+
+            transformed_z_min = _map.transform.transform_position(
+                positions=Position(0.0, 0.0, polygon.zmin, asset_frame),
+                from_=asset_frame,
+                to_=_map.map_robot.frame,
+            ).z
+            transformed_z_max = _map.transform.transform_position(
+                positions=Position(0.0, 0.0, polygon.zmax, asset_frame),
+                from_=asset_frame,
+                to_=_map.map_robot.frame,
+            ).z
+
+            updated_2d_positions = [Position2D(x=p.x, y=p.y) for p in robot_positions]
+            transformed_polygons.append(
+                (
+                    Polygon(
+                        zmin=min(transformed_z_min, transformed_z_max),
+                        zmax=max(transformed_z_min, transformed_z_max),
+                        positions=updated_2d_positions,
+                    ),
+                    _map.name,
+                )
+            )
+
+        return transformed_polygons
+
+    @staticmethod
+    def draw_polygon_on_map(
+        image: Image.Image,
+        polygon: Polygon,
+        offset_x: float,
+        offset_y: float,
+        resolution: float,
+    ) -> None:
+        if len(polygon.positions) < 3:
+            return
+
+        _, height = image.size
+        pixel_points = [
+            (
+                round((p.x - offset_x) / resolution),
+                height - 1 - round((p.y - offset_y) / resolution),
+            )
+            for p in polygon.positions
+        ]
+
+        fill = ImageColor.getcolor("black", image.mode)
+        draw = ImageDraw.Draw(image)
+        draw.polygon(pixel_points, fill=fill)

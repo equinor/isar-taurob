@@ -69,12 +69,16 @@ class Settings(BaseSettings):
         parse_ome_streams(value)
         return value
 
+    # Blob storage settings for navigation maps
+    BLOB_STORAGE_CONNECTION_STRING: str = Field(default="")
+
     # API endpoints
     ROBOT_MISSION_DEFINITION_ENDPOINT: str = Field(default="/fleet/mission/definition")
     ROBOT_MISSION_SCHEDULE_ENDPOINT: str = Field(default="/fleet/mission/schedule")
     ROBOT_ACTION_ENDPOINT: str = Field(default="/fleet/robot-action")
     ROBOT_ENDPOINT: str = Field(default="/fleet/robot")
     ROBOT_MISSION_EDITOR_ENDPOINT: str = Field(default="/mission_editor/data_model")
+    ROBOT_SITE_ENDPOINT: str = Field(default="/planning/site")
 
     # Timeout in seconds for all requests made to the Taurob API
     ROBOT_REQUESTS_TIMEOUT: float = Field(default=60)
