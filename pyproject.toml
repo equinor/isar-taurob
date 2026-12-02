@@ -22,7 +22,7 @@ dependencies = [
     "alitra",
     "websockets>=15,<18",
     "imageio-ffmpeg",
-    "isar>=2.9.1",
+    "isar>=2.9.3",
     "numpy",
     "opentelemetry-api",
     "pydantic-settings",
