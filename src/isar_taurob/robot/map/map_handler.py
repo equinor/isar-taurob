@@ -5,7 +5,8 @@ from pathlib import Path
 from alitra import Bounds, Frame, Pose, Position
 from PIL import Image, ImageColor, ImageDraw
 from robot_interface.models.exceptions.robot_exceptions import RobotMapException
-from robot_interface.robot_interface import Polygon, Position2D
+from robot_interface.models.mission.position2d import Position2d
+from robot_interface.robot_interface import Polygon
 
 from isar_taurob.config import settings
 from isar_taurob.robot.map.taurob_map import TaurobMap
@@ -237,7 +238,7 @@ class MapHandler:
                 to_=_map.map_robot.frame,
             ).z
 
-            updated_2d_positions = [Position2D(x=p.x, y=p.y) for p in robot_positions]
+            updated_2d_positions = [Position2d(x=p.x, y=p.y) for p in robot_positions]
             transformed_polygons.append(
                 (
                     Polygon(
