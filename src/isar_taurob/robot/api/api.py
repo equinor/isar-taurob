@@ -485,7 +485,7 @@ class API:
             raise RobotAPIException(error_description=error_descr) from e
         except RequestException as e:
             error_description: str = (
-                "A request error occurred while uploading navigation map"
+                f"A request error occurred while uploading navigation map: {e.response}"
             )
             self.logger.error(error_description)
             raise RobotCommunicationException(
