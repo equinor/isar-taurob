@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 import uuid
 from dataclasses import asdict
 from enum import Enum
@@ -477,20 +478,34 @@ class API:
         params: dict[str, str] = {"floor_name": floor_name}
         files = [("filename", ("navigation.png", file_data, "image/png"))]
 
-        try:
-            self.request_handler.post(url, params=params, files=files)
-        except HTTPError as e:
-            error_descr = (
-                f"An HTTP Error occurred while uploading navigation map "
-                f"with status code {e.response.status_code}"
-            )
-            self.logger.error(error_descr)
-            raise RobotAPIException(error_description=error_descr) from e
-        except RequestException as e:
-            error_description: str = (
-                f"A request error occurred while uploading navigation map: {e}"
-            )
-            self.logger.error(error_description)
-            raise RobotCommunicationException(
-                error_description=error_description
-            ) from e
+        for attempt in range(1, settings.MAP_UPLOAD_MAX_RETRIES + 1):
+            try:
+                self.request_handler.post(url, params=params, files=files)
+                return
+            except HTTPError as e:
+                error_descr = (
+                    f"An HTTP Error occurred while uploading navigation map "
+                    f"with status code {e.response.status_code}"
+                )
+                self.logger.error(error_descr)
+                raise RobotAPIException(error_description=error_descr) from e
+            except RequestException as e:
+                if (
+                    "Site definition is still reloading" in str(e)
+                    and attempt < settings.MAP_UPLOAD_MAX_RETRIES
+                ):
+                    self.logger.info(
+                        f"Site '{site_name}' is still reloading while uploading floor '{floor_name}' "
+                        f"(attempt {attempt}/{settings.MAP_UPLOAD_MAX_RETRIES}); "
+                        f"retrying in {settings.MAP_UPLOAD_RETRY_DELAY_SECONDS}s"
+                    )
+                    time.sleep(settings.MAP_UPLOAD_RETRY_DELAY_SECONDS)
+                    continue
+
+                error_description: str = (
+                    f"A request error occurred while uploading navigation map: {e}"
+                )
+                self.logger.error(error_description)
+                raise RobotCommunicationException(
+                    error_description=error_description
+                ) from e

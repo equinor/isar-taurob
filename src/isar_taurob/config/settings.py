@@ -202,6 +202,10 @@ class Settings(BaseSettings):
     PRESSURE_PUBLISH_INTERVAL: int = Field(default=5)
     OBSTACLE_PUBLISH_INTERVAL: int = Field(default=10)
 
+    # Navigation map upload settings
+    MAP_UPLOAD_MAX_RETRIES: int = 10
+    MAP_UPLOAD_RETRY_DELAY_SECONDS: float = 10.0
+
     # Max age of the cached GET /sensor/all snapshot before a read refreshes it.
     # Also used as the request timeout for the refresh.
     SENSOR_REFRESH_INTERVAL: int = Field(default=3)
