@@ -470,7 +470,10 @@ class API:
         floor_name: str,
         file_data: bytes,
     ) -> None:
-        url: str = f"{self.base_url_site}/{site_name}"
+        self.logger.info(
+            f"Uploading navigation map for site '{site_name}' and floor '{floor_name}'. File size: {len(file_data) / 1000} kB"
+        )
+        url: str = f"{self.base_url_site}/{site_name.lower()}"
         params: dict[str, str] = {"floor_name": floor_name}
         files = [("filename", ("navigation.png", file_data, "image/png"))]
 
@@ -485,7 +488,7 @@ class API:
             raise RobotAPIException(error_description=error_descr) from e
         except RequestException as e:
             error_description: str = (
-                f"A request error occurred while uploading navigation map: {e.response}"
+                f"A request error occurred while uploading navigation map: {e}"
             )
             self.logger.error(error_description)
             raise RobotCommunicationException(
