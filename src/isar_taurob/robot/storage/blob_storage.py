@@ -9,7 +9,7 @@ from isar_taurob.config import settings
 
 class BlobStorage:
     def __init__(self) -> None:
-        self.logger = logging.getLogger("taurob-blob-storage")
+        self.logger = logging.getLogger(__name__)
         self._container_client_data: ContainerClient | None = None
         self._container_name: str = settings.ASSET_SHORT_NAME
 
