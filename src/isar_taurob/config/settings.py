@@ -133,31 +133,10 @@ class Settings(BaseSettings):
     ####################################################################################
     # For 4 degrees of freedom
 
-    # Joint angle for joint 1 when the 1st link is oriented straight ahead on the robot
-    # pointing in the x-axis of the robot
-    FOUR_DOF_JOINT_1_AT_ZERO_POSITION: float = Field(default=2.01)
-
-    # Joint angle for joint 2 when the 2nd link is in a horizontal position and
-    # pointing in the direction parallel to the xy-plane
-    FOUR_DOF_JOINT_2_AT_ZERO_POSITION: float = Field(default=0.22)
-
-    # Joint angle for joint 3 when the 3rd link is
-    # pointing directly opposite of the 2nd link
-    FOUR_DOF_JOINT_3_AT_ZERO_POSITION: float = Field(default=0.22)
-
-    # Joint angle for joint 4 when the 4rd link is
-    # pointing 90 degrees up from the 3rd link (camera facing forwards)
-    FOUR_DOF_JOINT_4_AT_ZERO_POSITION: float = Field(default=0.11)
-
-    # Position of arm_base_joint relative to robot_frame
-    FOUR_DOF_ARM_BASE_X: float = Field(default=0.176)
-    FOUR_DOF_ARM_BASE_Y: float = Field(default=0.037)
-    FOUR_DOF_ARM_BASE_Z: float = Field(default=0.364)
-
-    FOUR_DOF_ARM_LINK_1: float = Field(default=0.1)
-    FOUR_DOF_ARM_LINK_2: float = Field(default=0.417)
-    FOUR_DOF_ARM_LINK_3: float = Field(default=0.611)
-    FOUR_DOF_ARM_LINK_4: float = Field(default=0.1)
+    # Fixed joint 2 and joint 3 values used for inspections. The arm geometry is
+    # derived from the robot's TF model in robot/taurob_model/arm_kinematics.py
+    FOUR_DOF_INSPECTION_JOINT_2: float = Field(default=2.637)
+    FOUR_DOF_INSPECTION_JOINT_3: float = Field(default=1.701)
 
     FOUR_DOF_J1_LOWER_CONSTRAINT: float = Field(default=0.02)
     FOUR_DOF_J1_UPPER_CONSTRAINT: float = Field(default=5.655)
