@@ -768,7 +768,7 @@ class Robot(RobotInterface):
         for map_name, map_bytes in updated_maps.items():
             try:
                 self.robot_api.upload_navigation_map(
-                    settings.ASSET_SHORT_NAME, map_name, map_bytes
+                    settings.SITE_NAME, map_name, map_bytes
                 )
             except RobotAPIException as e:
                 raise RobotCommunicationException(
