@@ -10,6 +10,7 @@ class TaurobPose:
     y: float
     theta: float
     map_name: str
+    z: float = 0.0
 
     def to_pose(self) -> Pose:
         robot_frame: Frame = Frame("robot")
@@ -18,7 +19,7 @@ class TaurobPose:
         )
 
         return Pose(
-            position=Position(x=self.x, y=self.y, z=0, frame=robot_frame),
+            position=Position(x=self.x, y=self.y, z=self.z, frame=robot_frame),
             orientation=orientation,
             frame=robot_frame,
         )

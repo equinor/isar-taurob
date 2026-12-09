@@ -10,6 +10,7 @@ from robot_interface.models.exceptions.robot_exceptions import (
 from scipy.spatial.transform import Rotation
 
 from isar_taurob.config import settings
+from isar_taurob.robot.taurob_model import arm_kinematics
 from isar_taurob.robot.taurob_model.joints import Joints
 from isar_taurob.robot.taurob_model.taurob_pose import TaurobPose
 
@@ -32,15 +33,18 @@ class TaurobArm:
                 ]
             )
         elif number_of_joints == 4:
-            self.link_1 = settings.FOUR_DOF_ARM_LINK_1
-            self.link_2 = settings.FOUR_DOF_ARM_LINK_2
-            self.link_3: float = settings.FOUR_DOF_ARM_LINK_3
-            self.link_4: float = settings.FOUR_DOF_ARM_LINK_4
+            self.inspection_geometry: arm_kinematics.InspectionGeometry = (
+                arm_kinematics.inspection_geometry(
+                    j2=settings.FOUR_DOF_INSPECTION_JOINT_2,
+                    j3=settings.FOUR_DOF_INSPECTION_JOINT_3,
+                )
+            )
+            # The arm frame is base_link moved horizontally to the joint 1 axis
             self.arm_placement = np.array(
                 [
-                    settings.FOUR_DOF_ARM_BASE_X,
-                    settings.FOUR_DOF_ARM_BASE_Y,
-                    settings.FOUR_DOF_ARM_BASE_Z,
+                    arm_kinematics.JOINT_1_AXIS_IN_BASE_LINK[0],
+                    arm_kinematics.JOINT_1_AXIS_IN_BASE_LINK[1],
+                    0.0,
                 ]
             )
         else:
@@ -100,89 +104,6 @@ class TaurobArm:
         ) @ (point_in_navigation_frame.to_array() - arm_in_navigation_frame.to_array())
 
         return Position.from_array(position=point_in_arm_frame, frame="arm")
-
-    def _calculate_joint_4_pos_in_arm_frame(
-        self, joint_2: float, joint_3: float
-    ) -> Position:
-        joint_4_pos_in_arm_frame_x: float = self.link_2 * math.cos(
-            joint_2 - settings.FOUR_DOF_JOINT_2_AT_ZERO_POSITION
-        ) + self.link_3 * math.cos(
-            joint_2
-            - settings.FOUR_DOF_JOINT_2_AT_ZERO_POSITION
-            + joint_3
-            - settings.FOUR_DOF_JOINT_3_AT_ZERO_POSITION
-            - math.pi
-        )
-
-        joint_4_pos_in_arm_frame_y: float = 0
-        joint_4_pos_in_arm_frame_z: float = self.link_2 * math.sin(
-            joint_2 - settings.FOUR_DOF_JOINT_2_AT_ZERO_POSITION
-        ) + self.link_3 * math.sin(
-            joint_2
-            - settings.FOUR_DOF_JOINT_2_AT_ZERO_POSITION
-            + joint_3
-            - settings.FOUR_DOF_JOINT_3_AT_ZERO_POSITION
-            - math.pi
-        )
-
-        joint_4_pos_in_arm_frame: np.ndarray = np.array(
-            [
-                joint_4_pos_in_arm_frame_x,
-                joint_4_pos_in_arm_frame_y,
-                joint_4_pos_in_arm_frame_z,
-            ]
-        )
-
-        return Position.from_array(position=joint_4_pos_in_arm_frame, frame="arm")
-
-    def _calculate_vector_from_joint_4_to_target_in_arm_frame(
-        self, target_in_arm_frame: Position, joint_4_pos_in_arm_frame: Position
-    ) -> np.ndarray:
-        return target_in_arm_frame.to_array() - joint_4_pos_in_arm_frame.to_array()
-
-    def _calculate_target_in_arm_frame_after_rotating_joint_1(
-        self, joint_1: float, target_in_arm_frame: Position
-    ) -> Position:
-        target_in_arm_frame_after_rotating_joint_1: Position = (
-            Rotation.from_euler(
-                "z", settings.FOUR_DOF_JOINT_1_AT_ZERO_POSITION - joint_1
-            ).as_matrix()
-            @ target_in_arm_frame.to_array()
-        )
-        return Position.from_array(
-            position=target_in_arm_frame_after_rotating_joint_1, frame="arm"
-        )
-
-    def _calculate_angle_between_link_4_and_arm_frame_x_axis(
-        self, vector_from_joint_4_to_target_in_arm_frame: np.ndarray
-    ) -> float:
-        x_distance_from_joint_4_to_target_in_arm_frame: float = (
-            vector_from_joint_4_to_target_in_arm_frame[0]
-        )
-
-        z_distance_from_joint_4_to_target_in_arm_frame: float = (
-            vector_from_joint_4_to_target_in_arm_frame[2]
-        )
-
-        distance_from_joint_4_to_target_in_arm_frame: float = math.sqrt(
-            x_distance_from_joint_4_to_target_in_arm_frame**2
-            + z_distance_from_joint_4_to_target_in_arm_frame**2
-        )
-
-        angle_between_joint_4_pos_and_target_pos: float = math.atan2(
-            z_distance_from_joint_4_to_target_in_arm_frame,
-            x_distance_from_joint_4_to_target_in_arm_frame,
-        )
-
-        angle_between_joint_4_to_target_and_link_4: float = math.acos(
-            self.link_4 / distance_from_joint_4_to_target_in_arm_frame
-        )
-        angle_between_link_4_and_arm_frame_x_axis: float = (
-            angle_between_joint_4_pos_and_target_pos
-            + angle_between_joint_4_to_target_and_link_4
-        )
-
-        return angle_between_link_4_and_arm_frame_x_axis
 
     def _solve_inverse_kinematics_joint_1(self, target_in_arm_frame: Position) -> float:
         """Solve inverse kinematics joint 1
@@ -280,86 +201,74 @@ class TaurobArm:
     def _solve_inverse_kinematics_joint_1_four_dof(
         self, target_in_arm_frame: Position
     ) -> float:
-        """Solve inverse kinematics for joint 1 for four degrees of freedom arm
+        """Solve joint 1 so that the camera's optical-axis plane contains the target.
 
-        x/y/z_at: x/y/z-component of target in arm frame
+        The arm frame has its origin at the joint 1 axis, at base_link height.
         """
         x_at, y_at, _ = target_in_arm_frame.to_array()
-        heading_angle_arm_frame_to_target: float = math.atan2(y_at, x_at)
-        joint_1: float = (
-            settings.FOUR_DOF_JOINT_1_AT_ZERO_POSITION
-            + heading_angle_arm_frame_to_target
+        lateral_offset: float = self.inspection_geometry.camera_lateral_offset
+        horizontal_distance_to_target: float = math.hypot(x_at, y_at)
+        self._check_feasible_inspection(
+            distance=horizontal_distance_to_target,
+            minimum_distance=abs(lateral_offset),
         )
-
-        normalized_joint_1 = self._normalize(joint_1)
-
-        return normalized_joint_1
+        heading_angle_arm_frame_to_target: float = math.atan2(y_at, x_at)
+        offset_angle_from_lateral_offset: float = math.asin(
+            lateral_offset / horizontal_distance_to_target
+        )
+        joint_1: float = (
+            arm_kinematics.JOINT_1_AT_ZERO_YAW
+            + heading_angle_arm_frame_to_target
+            - offset_angle_from_lateral_offset
+        )
+        return self._normalize(joint_1)
 
     def _solve_inverse_kinematics_joint_4_four_dof(
-        self, joint_2: float, joint_3: float, target_in_arm_frame: Position
+        self, target_in_arm_frame: Position
     ) -> float:
-        """Solve inverse kinematics for joint 4 for four degrees of freedom arm"""
+        """Solve joint 4 so that the camera's optical axis passes through the target.
 
-        joint_4_pos_in_arm_frame: Position = self._calculate_joint_4_pos_in_arm_frame(
-            joint_2=joint_2, joint_3=joint_3
+        Works in the vertical plane containing the optical axis, where the joint 4
+        axis is a point and the optical axis is offset from it by a fixed distance.
+        """
+        x_at, y_at, z_at = target_in_arm_frame.to_array()
+        geometry = self.inspection_geometry
+        forward_distance_joint_4_to_target: float = (
+            math.sqrt(x_at**2 + y_at**2 - geometry.camera_lateral_offset**2)
+            - geometry.joint_4_axis_forward
         )
-        vector_from_joint_4_to_target_in_arm_frame: np.ndarray = (
-            self._calculate_vector_from_joint_4_to_target_in_arm_frame(
-                target_in_arm_frame=target_in_arm_frame,
-                joint_4_pos_in_arm_frame=joint_4_pos_in_arm_frame,
-            )
+        height_joint_4_to_target: float = z_at - geometry.joint_4_axis_height
+        distance_joint_4_to_target: float = math.hypot(
+            forward_distance_joint_4_to_target, height_joint_4_to_target
         )
-
-        angle_between_link_4_and_arm_frame_x_axis: float = (
-            self._calculate_angle_between_link_4_and_arm_frame_x_axis(
-                vector_from_joint_4_to_target_in_arm_frame=vector_from_joint_4_to_target_in_arm_frame
-            )
+        self._check_feasible_inspection(
+            distance=distance_joint_4_to_target,
+            minimum_distance=abs(geometry.camera_axis_offset),
         )
-
-        joint_4: float = (
-            joint_2
-            - settings.FOUR_DOF_JOINT_2_AT_ZERO_POSITION
-            + joint_3
-            - settings.FOUR_DOF_JOINT_3_AT_ZERO_POSITION
-            - angle_between_link_4_and_arm_frame_x_axis
-            + settings.FOUR_DOF_JOINT_4_AT_ZERO_POSITION
-        )
-
-        normalized_joint_4 = self._normalize(joint_4)
-
-        return normalized_joint_4
+        camera_pitch: float = math.atan2(
+            height_joint_4_to_target, forward_distance_joint_4_to_target
+        ) - math.asin(geometry.camera_axis_offset / distance_joint_4_to_target)
+        joint_4: float = geometry.camera_pitch_at_zero_joint_4 - camera_pitch
+        return self._normalize(joint_4)
 
     def _solve_inverse_kinematics_four_dof(
         self, robot_pose: TaurobPose, target_in_navigation_frame: Position
     ) -> Joints:
-        """Solve inverse kinematics for four degrees of freedom arm"""
-
+        """Solve inverse kinematics for four degrees of freedom arm, with joint 2
+        and joint 3 fixed in the inspection posture"""
         target_in_arm_frame: Position = self._calc_point_in_arm_frame(
             robot_pose=robot_pose, point_in_navigation_frame=target_in_navigation_frame
         )
         joint_1: float = self._solve_inverse_kinematics_joint_1_four_dof(
             target_in_arm_frame=target_in_arm_frame
         )
-
-        target_in_arm_frame_after_rotating_joint_1: Position = (
-            self._calculate_target_in_arm_frame_after_rotating_joint_1(
-                joint_1=joint_1, target_in_arm_frame=target_in_arm_frame
-            )
-        )
-
-        joint_2: float = 2.637
-        joint_3: float = 1.701
-
         joint_4: float = self._solve_inverse_kinematics_joint_4_four_dof(
-            joint_2=joint_2,
-            joint_3=joint_3,
-            target_in_arm_frame=target_in_arm_frame_after_rotating_joint_1,
+            target_in_arm_frame=target_in_arm_frame
         )
-
         return Joints(
             j1=joint_1,
-            j2=joint_2,
-            j3=joint_3,
+            j2=settings.FOUR_DOF_INSPECTION_JOINT_2,
+            j3=settings.FOUR_DOF_INSPECTION_JOINT_3,
             j4=joint_4,
             impose_constraints_on_joints=True,
             number_of_joints=self.number_of_joints,

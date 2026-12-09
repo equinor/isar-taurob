@@ -3,8 +3,13 @@ import math
 import numpy as np
 import pytest
 from alitra import Frame, Position
+from robot_interface.models.exceptions.robot_exceptions import (
+    RobotInfeasibleTaskException,
+)
+from scipy.spatial.transform import Rotation
 
 from isar_taurob.config import settings
+from isar_taurob.robot.taurob_model import arm_kinematics
 from isar_taurob.robot.taurob_model.arm import TaurobArm
 from isar_taurob.robot.taurob_model.joints import Joints
 from isar_taurob.robot.taurob_model.taurob_pose import TaurobPose
@@ -255,31 +260,6 @@ def test_inverse_kinematics_two_dof(
     assert math.isclose(joints.j2, expected_joints.j2, abs_tol=1e-05)
 
 
-@pytest.mark.parametrize(
-    "target_in_arm_frame, expected_joint_1",
-    [
-        (Position(x=2, y=0, z=0, frame=Frame("robot")), 2.01),  # 0°
-        (Position(x=2, y=2, z=0, frame=Frame("robot")), 2.80),  # 45°
-        (Position(x=0, y=2, z=0, frame=Frame("robot")), 3.58),  # 90°
-        (Position(x=-2, y=2, z=0, frame=Frame("robot")), 4.37),  # 135°
-        (Position(x=-2, y=0, z=0, frame=Frame("robot")), 5.15),  # 180°
-        (
-            Position(x=-2, y=-2, z=0, frame=Frame("robot")),
-            5.93,
-        ),  # 225° (in blind zone)
-        (Position(x=0, y=-2, z=0, frame=Frame("robot")), 0.44),  # 270°
-        (Position(x=2, y=-2, z=0, frame=Frame("robot")), 1.22),  # 315°
-    ],
-)
-def test_solve_inverse_kinematics_joint_1_four_dof(
-    target_in_arm_frame, expected_joint_1, taurob_arm_2_joints: TaurobArm
-):
-    joint_1 = taurob_arm_2_joints._solve_inverse_kinematics_joint_1_four_dof(
-        target_in_arm_frame
-    )
-    assert math.isclose(joint_1, expected_joint_1, abs_tol=1e-02)
-
-
 def test_basic_logic_inverse_kinematics_four_dof(taurob_arm_4_joints: TaurobArm):
     pose = TaurobPose(x=0, y=0, theta=0, map_name="test_map")
     target_1 = Position(
@@ -322,242 +302,88 @@ def test_basic_logic_inverse_kinematics_four_dof(taurob_arm_4_joints: TaurobArm)
     )
 
 
+def _camera_in_navigation_frame(
+    robot_pose: TaurobPose, joints: Joints
+) -> tuple[np.ndarray, np.ndarray]:
+    camera = arm_kinematics.camera_in_base_link(
+        joints.j1, joints.j2, joints.j3, joints.j4
+    )
+    rotation = Rotation.from_euler("z", robot_pose.theta).as_matrix()
+    robot_position = np.array([robot_pose.x, robot_pose.y, robot_pose.z])
+    return robot_position + rotation @ camera[:3, 3], rotation @ camera[:3, 2]
+
+
 @pytest.mark.parametrize(
-    "target_in_arm_frame, joint_1, expected_target_in_arm_frame",
+    "robot_pose",
     [
-        (
-            Position(x=3, y=0, z=0, frame="arm"),
-            settings.FOUR_DOF_JOINT_1_AT_ZERO_POSITION,
-            Position(x=3, y=0, z=0, frame="arm"),
-        ),
-        (
-            Position(x=0, y=3, z=0, frame="arm"),
-            settings.FOUR_DOF_JOINT_1_AT_ZERO_POSITION + math.pi / 2,
-            Position(x=3, y=0, z=0, frame="arm"),
-        ),
-        (
-            Position(x=0, y=-3, z=0, frame="arm"),
-            settings.FOUR_DOF_JOINT_1_AT_ZERO_POSITION - math.pi / 2,
-            Position(x=3, y=0, z=0, frame="arm"),
-        ),
-        (
-            Position(x=3, y=3, z=0, frame="arm"),
-            settings.FOUR_DOF_JOINT_1_AT_ZERO_POSITION + math.pi / 4,
-            Position(x=4.2426, y=0, z=0, frame="arm"),
-        ),
-        (
-            Position(x=-2, y=-5, z=0, frame="arm"),
-            settings.FOUR_DOF_JOINT_1_AT_ZERO_POSITION - math.pi / 2 - 0.3805,
-            Position(x=5.3852, y=0, z=0, frame="arm"),
-        ),
+        TaurobPose(x=0, y=0, theta=0, map_name=""),
+        TaurobPose(x=9.972, y=15.994, theta=6.279, map_name="", z=1.851),
+        TaurobPose(x=-3, y=2, theta=-2.1, map_name="", z=-0.4),
     ],
 )
-def test_calculate_target_in_arm_frame_after_rotating_joint_1(
-    target_in_arm_frame: Position,
-    joint_1: float,
-    expected_target_in_arm_frame: Position,
-    taurob_arm_2_joints: TaurobArm,
+def test_inverse_kinematics_four_dof_points_camera_at_target(
+    robot_pose: TaurobPose, taurob_arm_4_joints: TaurobArm
 ):
-    target_in_arm_frame_after_rotating_joint_1: Position = (
-        taurob_arm_2_joints._calculate_target_in_arm_frame_after_rotating_joint_1(
-            joint_1=joint_1, target_in_arm_frame=target_in_arm_frame
+    rng = np.random.default_rng(seed=0)
+    rotation = Rotation.from_euler("z", robot_pose.theta).as_matrix()
+    robot_position = np.array([robot_pose.x, robot_pose.y, robot_pose.z])
+    for _ in range(200):
+        distance = rng.uniform(1, 10)
+        azimuth = rng.uniform(-1.9, 2.5)  # avoid the joint 1 blind zone
+        height = rng.uniform(-1, 2.5)
+        target = robot_position + rotation @ np.array(
+            [distance * math.cos(azimuth), distance * math.sin(azimuth), height]
         )
-    )
 
-    assert math.isclose(
-        abs(
-            target_in_arm_frame_after_rotating_joint_1.to_array()[0]
-            - expected_target_in_arm_frame.to_array()[0]
-        ),
-        0,
-        abs_tol=1e-03,
-    )
-    assert math.isclose(
-        abs(target_in_arm_frame_after_rotating_joint_1.to_array()[1]), 0, abs_tol=1e-03
-    )
-    assert math.isclose(
-        abs(
-            target_in_arm_frame_after_rotating_joint_1.to_array()[2]
-            - expected_target_in_arm_frame.to_array()[2]
-        ),
-        0,
-        abs_tol=1e-03,
-    )
+        joints = taurob_arm_4_joints.solve_inverse_kinematics(
+            robot_pose=robot_pose,
+            target=Position.from_array(position=target, frame="robot"),
+        )
+
+        assert joints.constrainted_joints == []
+        camera_origin, view_direction = _camera_in_navigation_frame(robot_pose, joints)
+        camera_to_target = target - camera_origin
+        assert camera_to_target @ view_direction > 0
+        assert np.linalg.norm(np.cross(view_direction, camera_to_target)) < 1e-6
 
 
-@pytest.mark.parametrize(
-    "joint_2, joint_3, expected_joint_4_pos_in_arm_frame",
-    [
-        (2.637, 1.701, Position(x=0.13214, y=0, z=0.69573, frame="arm")),
-    ],
-)
-def test_calculate_joint_4_pos_in_arm_frame(
-    joint_2: float,
-    joint_3: float,
-    expected_joint_4_pos_in_arm_frame: Position,
+def test_inverse_kinematics_four_dof_reproduces_recorded_inspection_joints(
     taurob_arm_4_joints: TaurobArm,
 ):
-    joint_4_pos_in_arm_frame: Position = (
-        taurob_arm_4_joints._calculate_joint_4_pos_in_arm_frame(
-            joint_2=joint_2, joint_3=joint_3
-        )
+    # Joint 1 and joint 4 recorded during an inspection in mission 17470
+    recorded_j1, recorded_j4 = 1.994, 3.133
+    camera = arm_kinematics.camera_in_base_link(
+        recorded_j1,
+        settings.FOUR_DOF_INSPECTION_JOINT_2,
+        settings.FOUR_DOF_INSPECTION_JOINT_3,
+        recorded_j4,
+    )
+    target = camera[:3, 3] + 3.0 * camera[:3, 2]
+
+    joints = taurob_arm_4_joints.solve_inverse_kinematics(
+        robot_pose=TaurobPose(x=0, y=0, theta=0, map_name=""),
+        target=Position.from_array(position=target, frame="robot"),
     )
 
-    assert math.isclose(
-        abs(
-            joint_4_pos_in_arm_frame.to_array()[0]
-            - expected_joint_4_pos_in_arm_frame.to_array()[0]
-        ),
-        0,
-        abs_tol=1e-03,
-    )
-    assert math.isclose(
-        abs(
-            joint_4_pos_in_arm_frame.to_array()[1]
-            - expected_joint_4_pos_in_arm_frame.to_array()[1]
-        ),
-        0,
-        abs_tol=1e-03,
-    )
-    assert math.isclose(
-        abs(
-            joint_4_pos_in_arm_frame.to_array()[2]
-            - expected_joint_4_pos_in_arm_frame.to_array()[2]
-        ),
-        0,
-        abs_tol=1e-03,
-    )
+    assert math.isclose(joints.j1, recorded_j1, abs_tol=1e-9)
+    assert math.isclose(joints.j4, recorded_j4, abs_tol=1e-9)
 
 
-@pytest.mark.parametrize(
-    "target_in_arm_frame, joint_4_pos_in_arm_frame, expected_vector",
-    [
-        (
-            Position(x=0, y=0, z=0, frame="arm"),
-            Position(x=0, y=0, z=0, frame="arm"),
-            np.array([0.0, 0.0, 0.0]),
-        ),
-        (
-            Position(x=5, y=3, z=4, frame="arm"),
-            Position(x=0.5, y=0.5, z=1, frame="arm"),
-            np.array([4.5, 2.5, 3]),
-        ),
-    ],
-)
-def test_calculate_vector_from_joint_4_to_target_in_arm_frame(
-    target_in_arm_frame: Position,
-    joint_4_pos_in_arm_frame: Position,
-    expected_vector: np.ndarray,
+def test_inverse_kinematics_four_dof_target_at_joint_4_axis_is_infeasible(
     taurob_arm_4_joints: TaurobArm,
 ):
-    vector_from_joint_4_to_target_in_arm_frame: np.ndarray = (
-        taurob_arm_4_joints._calculate_vector_from_joint_4_to_target_in_arm_frame(
-            target_in_arm_frame=target_in_arm_frame,
-            joint_4_pos_in_arm_frame=joint_4_pos_in_arm_frame,
-        )
-    )
-    assert (vector_from_joint_4_to_target_in_arm_frame == expected_vector).all()
-
-
-@pytest.mark.parametrize(
-    "target_in_arm_frame, joint_4_pos_in_arm_frame, expected_angle_between_link_4_and_arm_frame_x_axis",
-    [
-        (
-            Position(x=5.13214, y=0.0, z=0.69573, frame="arm"),
-            Position(x=0.13214, y=0.0, z=0.69573, frame="arm"),
-            1.5508,
-        ),
-        (
-            Position(x=5.13214, y=0.0, z=5.69573, frame="arm"),
-            Position(x=0.13214, y=0.0, z=0.69573, frame="arm"),
-            1.5566 + math.pi / 4,
-        ),
-        (
-            Position(x=5.13214, y=0.0, z=0.19573, frame="arm"),
-            Position(x=0.13214, y=0.0, z=0.69573, frame="arm"),
-            1.4511,
-        ),
-        (
-            Position(x=0.63214, y=0.0, z=0.69573, frame="arm"),
-            Position(x=0.13214, y=0.0, z=0.69573, frame="arm"),
-            1.3694,
-        ),
-    ],
-)
-def test_calculate_angle_between_link_4_and_arm_frame_x_axis(
-    target_in_arm_frame: Position,
-    joint_4_pos_in_arm_frame: Position,
-    expected_angle_between_link_4_and_arm_frame_x_axis: float,
-    taurob_arm_4_joints: TaurobArm,
-):
-    vector_from_joint_4_to_target_in_arm_frame: np.ndarray = (
-        taurob_arm_4_joints._calculate_vector_from_joint_4_to_target_in_arm_frame(
-            target_in_arm_frame=target_in_arm_frame,
-            joint_4_pos_in_arm_frame=joint_4_pos_in_arm_frame,
-        )
-    )
-
-    angle_between_link_4_and_arm_frame_x_axis: float = (
-        taurob_arm_4_joints._calculate_angle_between_link_4_and_arm_frame_x_axis(
-            vector_from_joint_4_to_target_in_arm_frame=vector_from_joint_4_to_target_in_arm_frame
-        )
-    )
-
-    print(
-        f"Difference: {abs(angle_between_link_4_and_arm_frame_x_axis - expected_angle_between_link_4_and_arm_frame_x_axis)}"
-    )
-
-    assert math.isclose(
-        abs(
-            angle_between_link_4_and_arm_frame_x_axis
-            - expected_angle_between_link_4_and_arm_frame_x_axis
-        ),
+    joint_4_axis = arm_kinematics.link_4_in_base_link(
+        arm_kinematics.JOINT_1_AT_ZERO_YAW,
+        settings.FOUR_DOF_INSPECTION_JOINT_2,
+        settings.FOUR_DOF_INSPECTION_JOINT_3,
         0.0,
-        abs_tol=1e-03,
-    )
+    )[:3, 3]
 
-
-@pytest.mark.parametrize(
-    "joint_2, joint_3, target_in_arm_frame, expected_joint_4",
-    [
-        (
-            2.637,
-            1.701,
-            Position(x=5.13214, y=0.0, z=0.69573, frame="arm"),
-            2.3472 + settings.FOUR_DOF_JOINT_4_AT_ZERO_POSITION,
-        ),
-        (
-            2.637,
-            1.701,
-            Position(x=5.13214, y=0.0, z=5.69573, frame="arm"),
-            1.5564 + settings.FOUR_DOF_JOINT_4_AT_ZERO_POSITION,
-        ),
-        (
-            2.637,
-            1.701,
-            Position(x=5.13214, y=0.0, z=0.19573, frame="arm"),
-            2.4469 + settings.FOUR_DOF_JOINT_4_AT_ZERO_POSITION,
-        ),
-        (
-            2.637,
-            1.701,
-            Position(x=0.63214, y=0.0, z=0.69573, frame="arm"),
-            2.5286 + settings.FOUR_DOF_JOINT_4_AT_ZERO_POSITION,
-        ),
-    ],
-)
-def test_solve_inverse_kinematics_joint_4_four_dof(
-    joint_2: float,
-    joint_3: float,
-    target_in_arm_frame: Position,
-    expected_joint_4: float,
-    taurob_arm_4_joints: TaurobArm,
-):
-    joint_4: float = taurob_arm_4_joints._solve_inverse_kinematics_joint_4_four_dof(
-        joint_2=joint_2, joint_3=joint_3, target_in_arm_frame=target_in_arm_frame
-    )
-
-    assert math.isclose(abs(joint_4 - expected_joint_4), 0.0, abs_tol=1e-03)
+    with pytest.raises(RobotInfeasibleTaskException):
+        taurob_arm_4_joints.solve_inverse_kinematics(
+            robot_pose=TaurobPose(x=0, y=0, theta=0, map_name=""),
+            target=Position.from_array(position=joint_4_axis, frame="robot"),
+        )
 
 
 @pytest.mark.parametrize(

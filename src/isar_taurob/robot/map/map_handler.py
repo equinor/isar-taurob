@@ -140,6 +140,7 @@ class MapHandler:
             y=transformed_pose.position.y,
             theta=transformed_pose.orientation.to_euler_array(wrap_angles=True)[0],
             map_name=_map.name,
+            z=transformed_pose.position.z,
         )
 
     def transform_position_to_robot(
