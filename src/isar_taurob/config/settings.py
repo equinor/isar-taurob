@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # from the correct folder.
     ASSET_SHORT_NAME: str = Field(default="default")
 
+    # Name of the site in Taurob backend
+    SITE_NAME: str = Field(default="default")
+
     # Name of the robot which is being controlled
     # Correct name is important for correct API calls
     ROBOT_NAME: str = Field(default="william")
