@@ -114,7 +114,7 @@ def request_handler() -> RequestHandler:
 
 @pytest.fixture()
 def map_handler() -> MapHandler:
-    return MapHandler(asset_short_name="default")
+    return MapHandler(plant_short_name="default")
 
 
 @pytest.fixture()
@@ -127,11 +127,11 @@ def map_handler_loaded_maps() -> list[MapHandler]:
     map_handlers: list[MapHandler] = []
     for folder in os.listdir(map_config_folder_path):
         if (
-            os.path.isdir(os.path.join(map_config_folder_path, folder))
-            and folder in not_checked
+            not os.path.isdir(os.path.join(map_config_folder_path, folder))
+            or folder in not_checked
         ):
             continue
-        map_handlers.append(MapHandler(asset_short_name=folder))
+        map_handlers.append(MapHandler(plant_short_name=folder))
 
     return map_handlers
 

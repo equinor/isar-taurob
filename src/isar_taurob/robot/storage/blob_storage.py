@@ -11,7 +11,7 @@ class BlobStorage:
     def __init__(self) -> None:
         self.logger = logging.getLogger(__name__)
         self._container_client_data: ContainerClient | None = None
-        self._container_name: str = settings.ASSET_SHORT_NAME
+        self._container_name: str = settings.PLANT_SHORT_NAME
 
     def _get_or_create_container_client(self) -> ContainerClient:
         if self._container_client_data is None:

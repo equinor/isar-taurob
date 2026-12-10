@@ -18,9 +18,15 @@ class Settings(BaseSettings):
             env_file = None
         super().__init__(_env_file=env_file)
 
-    # Name of asset is needed for the map configs to be read
-    # from the correct folder.
-    ASSET_SHORT_NAME: str = Field(default="default")
+    # Shared with ISAR (ISAR_PLANT_SHORT_NAME). Selects the map config folder
+    # and the blob storage container.
+    PLANT_SHORT_NAME: str = Field(
+        default="default", validation_alias="ISAR_PLANT_SHORT_NAME"
+    )
+
+    @field_validator("PLANT_SHORT_NAME")
+    def lowercase_plant_short_name(cls, v):
+        return v.lower()
 
     # Name of the site in Taurob backend
     SITE_NAME: str = Field(default="default")
