@@ -16,14 +16,21 @@ from isar_taurob.robot.taurob_model.taurob_pose import TaurobPose
 class MapHandler:
     def __init__(
         self,
-        asset_short_name: str = settings.ASSET_SHORT_NAME,
+        plant_short_name: str = settings.PLANT_SHORT_NAME,
     ) -> None:
         self.logger: Logger = logging.getLogger(settings.LOGGER_NAME)
 
         here = Path(__file__).parent.resolve()
         map_config_folder_path: Path = Path(
-            here.parent.parent.joinpath("./config/maps/" + str.lower(asset_short_name))
+            here.parent.parent.joinpath("./config/maps/" + str.lower(plant_short_name))
         )
+        if not map_config_folder_path.is_dir():
+            missing_folder_error: str = (
+                f"No map config folder found for plant '{plant_short_name}' "
+                f"at {map_config_folder_path}. Check ISAR_PLANT_SHORT_NAME."
+            )
+            self.logger.error(missing_folder_error)
+            raise RobotMapException(error_description=missing_folder_error)
         self.maps: list[TaurobMap] = [
             TaurobMap(f) for f in map_config_folder_path.glob("*.json")
         ]
