@@ -2,7 +2,7 @@ import pytest
 from alitra import Bounds, Frame, Map, Position, Positions
 from robot_interface.models.exceptions.robot_exceptions import RobotMapException
 
-from isar_taurob.robot.map import TaurobMap
+from isar_taurob.robot.map import MapHandler, TaurobMap
 
 expected_map_name = "test_map"
 expected_robot_map = Map(
@@ -75,3 +75,8 @@ def test_check_map_configs_for_default_asset(map_handler) -> None:
     assert len(map_handler.maps) == len(expected_map_names)
     for map in map_handler.maps:
         assert map.name in expected_map_names
+
+
+def test_map_handler_raises_for_unknown_plant() -> None:
+    with pytest.raises(RobotMapException):
+        MapHandler(plant_short_name="does_not_exist")
