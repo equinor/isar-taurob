@@ -16,6 +16,7 @@ from robot_interface.models.exceptions.robot_exceptions import (
     RobotAPIException,
     RobotCommunicationException,
     RobotDockingStatusMismatchException,
+    RobotException,
     RobotInfeasibleMissionException,
     RobotMissionStatusException,
     RobotNoMissionRunningException,
@@ -228,6 +229,14 @@ class Robot(RobotInterface):
     def _get_is_localization_running(self) -> bool:
         return self.telemetry.get_robot_is_localization_running()
 
+    @staticmethod
+    def _describe_task(task: InspectionTask) -> str:
+        description = f"{task.__class__.__name__} task '{task.id}'"
+        tag_id = getattr(task, "tag_id", None)
+        if tag_id:
+            description += f" for tag '{tag_id}'"
+        return description
+
     def _create_actions(
         self,
         tasks: list[TASKS],
@@ -239,7 +248,20 @@ class Robot(RobotInterface):
             action_ids.append(self._create_dock_action())
 
         for task in tasks:
-            action_id = self._create_inspection_task(task)
+            try:
+                action_id = self._create_inspection_task(task)
+            except RobotException as e:
+                e.error_description = (
+                    f"Could not create {self._describe_task(task)}: "
+                    f"{e.error_description}"
+                )
+                raise
+            except Exception as e:
+                error_description = f"Could not create {self._describe_task(task)}: {e}"
+                self.logger.exception(error_description)
+                raise RobotInfeasibleMissionException(
+                    error_description=error_description
+                ) from e
 
             self.action_task_map[task.id] = ActionTaskTuple(
                 mission_instance_id=None,  # Unknown until after scheduling
