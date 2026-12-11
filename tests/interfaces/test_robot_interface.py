@@ -6,6 +6,7 @@ import pytest
 from pytest_mock import MockerFixture
 from robot_interface.models.exceptions.robot_exceptions import (
     RobotAlreadyHomeException,
+    RobotAPIException,
     RobotDockingStatusMismatchException,
     RobotInfeasibleMissionException,
 )
@@ -125,6 +126,40 @@ def test_initiate_mission_is_allowed_when_docked_but_not_localized(
 
     # Assert
     assert robot.instance_id == successful_instance_id
+
+
+def test_create_actions_adds_task_context_to_robot_exceptions(
+    robot: Robot, mocked_sensors: mock.MagicMock, mocker: MockerFixture
+) -> None:
+    mocker.patch.object(
+        API,
+        "create_action",
+        side_effect=RobotAPIException(error_description="Bad request"),
+    )
+    task = TakeImage(
+        id="task-id", robot_pose=mock_pose(), target=mock_target(), tag_id="tag-1"
+    )
+
+    with pytest.raises(RobotAPIException) as exc_info:
+        robot._create_actions([task])
+
+    assert exc_info.value.error_description == (
+        "Could not create TakeImage task 'task-id' for tag 'tag-1': Bad request"
+    )
+
+
+def test_create_actions_converts_unexpected_errors_to_infeasible_mission(
+    robot: Robot, mocked_sensors: mock.MagicMock, mocker: MockerFixture
+) -> None:
+    mocker.patch.object(API, "create_action", side_effect=KeyError("ActionID"))
+    task = TakeImage(id="task-id", robot_pose=mock_pose(), target=mock_target())
+
+    with pytest.raises(RobotInfeasibleMissionException) as exc_info:
+        robot._create_actions([task])
+
+    assert exc_info.value.error_description.startswith(
+        "Could not create TakeImage task 'task-id': "
+    )
 
 
 @pytest.mark.parametrize(
