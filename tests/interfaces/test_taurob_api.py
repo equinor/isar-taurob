@@ -2,6 +2,7 @@ import datetime
 from http import HTTPStatus
 
 import pytest
+from requests import HTTPError, Response
 from requests.exceptions import RequestException
 from robot_interface.models.exceptions.robot_exceptions import (
     RobotAPIException,
@@ -319,3 +320,23 @@ def test_sensor_value_without_changed_is_stale():
     sensor_value = SensorValue(name="test", value=1)
 
     assert sensor_value.is_older_than(datetime.timedelta(days=365))
+
+
+def test_schedule_http_error_reports_status_code_and_logs_response_body(
+    mocker, taurob_robot_api, caplog
+):
+    response = Response()
+    response.status_code = HTTPStatus.BAD_REQUEST
+    response._content = b"Invalid measurement metadata"
+    mocker.patch.object(
+        RequestHandler, "post", side_effect=HTTPError(response=response)
+    )
+
+    with pytest.raises(RobotAPIException) as exc_info:
+        taurob_robot_api.schedule(3, {"steps": [300]})
+
+    assert exc_info.value.error_description == (
+        "Failed to schedule mission on the robot: "
+        "the robot API responded with status code 400"
+    )
+    assert "Invalid measurement metadata" in caplog.text

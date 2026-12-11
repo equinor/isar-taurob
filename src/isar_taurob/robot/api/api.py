@@ -5,7 +5,7 @@ import uuid
 from dataclasses import asdict
 from enum import Enum
 from http import HTTPStatus
-from typing import Any
+from typing import Any, NoReturn
 
 from pydantic import ValidationError
 from requests import HTTPError
@@ -58,6 +58,17 @@ class API:
         self.base_url_robot_action = self.host + robot_action_endpoint
         self.base_url_editor = self.host + robot_mission_editor_endpoint
         self.base_url_site = self.host + robot_site_endpoint
+
+    def _raise_http_error(self, context: str, error: HTTPError) -> NoReturn:
+        response: Response | None = error.response
+        if response is None:
+            error_description = f"{context}: {error}"
+            self.logger.exception(error_description)
+            raise RobotAPIException(error_description=error_description) from error
+
+        error_description = f"{context}: the robot API responded with status code {response.status_code}"
+        self.logger.exception(f"{error_description}. Response body: {response.text}")
+        raise RobotAPIException(error_description=error_description) from error
 
     def get_robot_video_streams(self) -> list[dict]:
         """Read camera roles from Fleet without treating its WS URLs as OVT sources."""
@@ -144,12 +155,7 @@ class API:
                 url=url, json_body=step_list, request_timeout=300
             )
         except HTTPError as e:
-            error_description: str = (
-                f"An HTTP Error occurred with status "
-                f"code {e.response.status_code if e.response else None}"
-            )
-            self.logger.exception(error_description)
-            raise RobotAPIException(error_description=error_description)
+            self._raise_http_error("Failed to schedule mission on the robot", e)
 
         except RequestException as e:
             error_description = (
@@ -176,12 +182,7 @@ class API:
                 url=url, request_timeout=settings.ROBOT_REQUESTS_TIMEOUT
             )
         except HTTPError as e:
-            error_description: str = (
-                f"An HTTP Error occurred with status "
-                f"code {e.response.status_code if e.response else None}"
-            )
-            self.logger.exception(error_description)
-            raise RobotAPIException(error_description=error_description)
+            self._raise_http_error("Failed to schedule return home on the robot", e)
 
         except RequestException as e:
             error_description = (
@@ -348,11 +349,9 @@ class API:
             if e.response.status_code == HTTPStatus.NOT_FOUND:
                 return []
 
-            error_description = (
-                f"An HTTP Error occurred with status code {e.response.status_code}"
+            self._raise_http_error(
+                "Failed to update the mission definition on the robot", e
             )
-            self.logger.exception(error_description)
-            raise RobotAPIException(error_description=error_description)
 
     def _get_robot_pose_json(
         self,
@@ -437,11 +436,9 @@ class API:
         try:
             response.raise_for_status()
         except HTTPError as e:
-            error_description = (
-                f"An HTTP Error occurred with status code {e.response.status_code}"
+            self._raise_http_error(
+                f"Failed to create {type.value} action on the robot", e
             )
-            self.logger.exception(error_description)
-            raise RobotAPIException(error_description=error_description)
 
         json_response = self._unpack_json(response, dict)
 
