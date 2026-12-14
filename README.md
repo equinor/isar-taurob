@@ -60,6 +60,10 @@ uv lock --upgrade --no-sources
 
 ### Alitra setup
 
+`TAUROB_MAP_FOLDER_NAME` selects the map configuration folder under
+`src/isar_taurob/config/maps/` and the blob storage container. It defaults to
+`default` and is independent of `ISAR_PLANT_SHORT_NAME`.
+
 Alitra is used to transform between asset and robot_frame. To align these it is adviced to confirm mapping using `eq_robot_utility_scripts/flotilla_mission_scripts/main_check_alitra`
 
 1. Run the script to get the robot map.
