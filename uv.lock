@@ -626,7 +626,7 @@ wheels = [
 
 [[package]]
 name = "isar"
-version = "2.10.0"
+version = "3.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alitra" },
@@ -652,9 +652,9 @@ dependencies = [
     { name = "starlette" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1f/b9/ade7cdeb4abf70aede79781393d9fefe60f54787589a981b559fcb874969/isar-2.10.0.tar.gz", hash = "sha256:865f2e64674d458aa83150b916a431dbed461ea81f8e09d5d206c61c958aabb0", size = 270895, upload-time = "2026-12-08T12:46:02.043Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/f3/2ad1fddcd6bef3562bfa43676c178296633d4a356a25a8dc26da2a0ce46a/isar-3.0.0.tar.gz", hash = "sha256:84e909b53b12a746f2f35935000e1ed83c666ccaf0d39cf8eac98ba8f45b7330", size = 282098, upload-time = "2026-12-18T11:20:10.204Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/3e/bb7675056ee1cf80fa98d6091681c18022a7cb9f3d859390940f96c41ec3/isar-2.10.0-py3-none-any.whl", hash = "sha256:de9089460dc1df38a48a53385f553caa9b8af06aaf4397e05495287e8998edba", size = 124700, upload-time = "2026-12-08T12:46:00.949Z" },
+    { url = "https://files.pythonhosted.org/packages/01/8f/85497376840ccf5b1b5eb20725dd32af8c2effbe0b348ac7db528f900d3f/isar-3.0.0-py3-none-any.whl", hash = "sha256:9820151948116423664b24fd886b42b9f20ad8508bef4b2958b8d242ed073ba9", size = 124061, upload-time = "2026-12-18T11:20:08.651Z" },
 ]
 
 [[package]]
@@ -693,7 +693,7 @@ requires-dist = [
     { name = "alitra" },
     { name = "black", marker = "extra == 'dev'" },
     { name = "imageio-ffmpeg" },
-    { name = "isar", specifier = ">=2.10.0" },
+    { name = "isar", specifier = ">=3.0.0" },
     { name = "isort", marker = "extra == 'dev'" },
     { name = "mypy", marker = "extra == 'dev'" },
     { name = "numpy" },
